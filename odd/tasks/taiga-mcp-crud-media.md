@@ -11,9 +11,9 @@ Branch: `fix/qa-mcp-reliability` · local-only · verification: `node --test` wi
 
 ## Tasks
 
-- [x] T1 · S1 · inline · scoped record editing/deletion tools and fixtures; independently verified offline.
-- [x] T2 · S2 · inline after delegated read-only research · separate signed media transport and safe local destination; independently verified offline.
-- [x] T3 · S3 · independent Big Pickle audit · offline suite and stdio discovery; live behavior not attempted.
+- [x] T1 · S1 · inline · `70f3685` · scoped record editing/deletion tools and fixtures; independently verified offline.
+- [x] T2 · S2 · inline after delegated read-only research · `4060f4e` · separate signed media transport and safe local destination; independently verified offline.
+- [x] T3 · S3 · independent Big Pickle audit · offline suite and stdio discovery through `4060f4e`; live behavior not attempted.
 
 ## Log
 
@@ -26,3 +26,5 @@ L3 — Big Pickle confirmed the official attachment path: authenticated metadata
 L4 — Observed RED for seven new record checks and five initial download checks. After implementation, the offline suite passed 34/34 (including the stdio handshake); existing unit checks passed 11/11 and quick smoke registered 55 tools. `git diff --check` clean. No Taiga account or media service contacted during implementation.
 
 L5 — Independent scratch audit confirmed 34/34 offline, 11/11 existing, and 55 registered tools. Baseline and candidate pass the same 13 unaffected pagination/task read tests. No scoped functional blocker found. Documented the opt-in in `.env.example`; did not change live connector settings.
+
+L6 — Local code commits `70f3685` and `4060f4e` preserve separate rollback boundaries for record writes and attachment transport. Native review preflight returned `immutable_review_transport_unsupported` with `not_started`; review mode was left unchanged. No publication. Live proof requires separate authorization for a disposable record and the protected media origin.
