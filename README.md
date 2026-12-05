@@ -507,6 +507,24 @@ transaction. Never repeat an unconfirmed write until the record is inspected.
 | `deleteWikiPage` | Delete Wiki pages (irreversible) |
 | `watchWikiPage` | Watch/unwatch Wiki pages for notifications |
 
+### Protected attachments
+
+Use `downloadAttachment` with the internal attachment ID and its `itemType`
+(`task`, `issue`, or `user_story`; the default is `issue`). The Taiga API
+authenticates access to the metadata. The file request uses only the temporary
+signed URL, never the API bearer or cookies, and does not follow redirects.
+
+By default only the API's HTTPS origin is accepted. To allow Taiga Cloud's
+separate media server, configure `TAIGA_MEDIA_ORIGINS` with the exact origin
+`https://media-protected.taiga.io` after authorizing that destination. Separate
+multiple exact origins with commas; wildcards are not supported. Signed URLs
+should never be copied into logs, reports, or prompts.
+
+Downloads are limited to 20 MiB. Files are saved without overwriting under
+`TAIGA_DOWNLOAD_ROOT` (an existing directory; default: the process working
+directory). An optional `downloadPath` names a destination or existing folder
+within that root. A failed transfer leaves no partial destination file.
+
 ## Local QA checks
 
 After installing locked dependencies, run the simulated QA and local MCP smoke

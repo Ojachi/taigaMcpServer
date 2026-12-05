@@ -151,17 +151,18 @@ export const downloadAttachmentTool = {
   name: 'downloadAttachment',
   description: 'Download an attachment by ID',
   schema: {
-    attachmentId: z.number().describe('ID of the attachment to download'),
-    downloadPath: z.string().optional().describe('Optional local path to save the file')
+    attachmentId: z.number().int().positive().safe().describe('Internal attachment ID'),
+    itemType: z.enum(['issue', 'user_story', 'task']).optional().describe('Attachment owner type; defaults to issue'),
+    downloadPath: z.string().optional().describe('Optional destination under the configured download folder')
   },
   
-  handler: async ({ attachmentId, downloadPath }) => {
+  handler: async ({ attachmentId, downloadPath, itemType }) => {
     try {
       if (!taigaService.isAuthenticated()) {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      const result = await taigaService.downloadAttachment(attachmentId, downloadPath);
+      const result = await taigaService.downloadAttachment(attachmentId, downloadPath, itemType);
       
       return createSuccessResponse(
         `${SUCCESS_MESSAGES.ATTACHMENT_DOWNLOADED}\n\n` +
@@ -171,11 +172,7 @@ export const downloadAttachmentTool = {
         `- 文件大小: ${(result.size / 1024).toFixed(2)} KB`
       );
     } catch (error) {
-      console.error('Error downloading attachment:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.ATTACHMENT_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_DOWNLOAD_ATTACHMENT);
+      return createErrorResponse(error.message);
     }
   }
 };

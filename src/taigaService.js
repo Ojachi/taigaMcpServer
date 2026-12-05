@@ -1,6 +1,7 @@
 import { createAuthenticatedClient, getAuthToken } from './taigaAuth.js';
 import { API_ENDPOINTS, ERROR_MESSAGES } from './constants.js';
 import { fetchAllPaginated } from './pagination.js';
+import { downloadAttachmentSafely } from './attachmentDownload.js';
 
 /**
  * Service for interacting with the Taiga API
@@ -1022,46 +1023,20 @@ export class TaigaService {
   /**
    * Download attachment by ID
    * @param {number} attachmentId - ID of the attachment
-   * @param {string} [downloadPath] - Optional path to save the file
+   * @param {string} [downloadPath] - Optional path inside the configured download folder
+   * @param {string} [itemType] - Attachment owner type; default preserves issue downloads
    * @returns {Promise<Object>} - Download result with filename and path
    */
-  async downloadAttachment(attachmentId, downloadPath) {
-    try {
-      const client = await createAuthenticatedClient();
-      const fs = await import('fs');
-      const path = await import('path');
-      
-      // First get attachment details
-      const attachmentResponse = await client.get(`${API_ENDPOINTS.ISSUE_ATTACHMENTS}/${attachmentId}`);
-      const attachment = attachmentResponse.data;
-      
-      // Download the file
-      const fileResponse = await client.get(attachment.url, {
-        responseType: 'stream'
-      });
-      
-      // Determine save path
-      const filename = attachment.name || `attachment_${attachmentId}`;
-      const savedPath = downloadPath || path.default.join(process.cwd(), filename);
-      
-      // Save file
-      const writer = fs.default.createWriteStream(savedPath);
-      fileResponse.data.pipe(writer);
-      
-      return new Promise((resolve, reject) => {
-        writer.on('finish', () => {
-          resolve({
-            filename,
-            savedPath,
-            size: attachment.size
-          });
-        });
-        writer.on('error', reject);
-      });
-    } catch (error) {
-      console.error('Failed to download attachment:', error.message);
-      throw new Error('Failed to download attachment from Taiga');
+  async downloadAttachment(attachmentId, downloadPath, itemType = 'issue') {
+    if (!['issue', 'task', 'user_story'].includes(itemType)) {
+      throw new Error('Unknown attachment owner type');
     }
+    return downloadAttachmentSafely({
+      client: await this.clientFactory(),
+      endpoint: this.getAttachmentEndpoint(itemType),
+      attachmentId,
+      downloadPath,
+    });
   }
 
   /**
