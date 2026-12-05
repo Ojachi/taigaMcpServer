@@ -424,10 +424,27 @@ The system supports two upload methods optimized for different use cases:
 | `createUserStory` | Create new user stories |
 | `assignUserStoryToSprint` | Assign a user story to a sprint or unassign it |
 
-### ✅ Task Management (1 tool)
+### ✅ Task Management
 | Tool | Description |
 |------|-------------|
 | `createTask` | Create tasks linked to user stories |
+| `listTasks` | List tasks for a project, optionally filtered by an internal user story ID |
+| `getTask` | Read a task by internal ID |
+| `getTaskByRef` | Resolve a visible task reference in a specific project |
+| `listTaskStatuses` | List task status IDs for a project |
+| `commentAndTransitionTask` | Add an approved comment and transition the task with its expected version |
+
+Use `getTaskByRef` for a board reference such as `#17`. Pass the returned
+internal `id`, not `17`, to comments or attachment tools. `getIssue` also
+displays the issue's internal ID. Attachment lists accept an optional project
+identifier and report failure if they cannot retrieve all pages.
+
+For a task transition, use the task's internal ID and version returned by
+`getTaskByRef`, plus the project's destination status ID from `listTaskStatuses`.
+The tool checks the status and a newly recorded comment after the write. If a
+result says the write was not confirmed, verify the task before retrying. Issue
+creation rejects unknown explicit metadata and verifies the requested fields
+after creation; a readback error may still mean the issue was created.
 
 ### 🚀 Batch Operations (3 tools)
 | Tool | Description |
@@ -481,10 +498,11 @@ The system supports two upload methods optimized for different use cases:
 
 ## Local QA checks
 
-Run the pagination regression tests without Taiga credentials or a network connection:
+After installing locked dependencies, run the simulated QA and local MCP smoke
+tests in a checkout without a `.env` file. These do not require Taiga access:
 
 ```sh
-node --test test/paginationOffline.test.js
+node --test test/*Offline.test.js
 ```
 
 Paginated lists report a failure rather than silently return partial results when a

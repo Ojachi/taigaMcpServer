@@ -99,16 +99,18 @@ export const listAttachmentsTool = {
   description: 'List all attachments for an Issue, User Story, or Task',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to list attachments for'),
-    itemId: z.number().describe('ID of the item to list attachments for')
+    itemId: z.number().int().positive().safe().describe('Internal item ID, not the visible reference. Resolve the item first.'),
+    projectIdentifier: z.string().min(1).optional().describe('Project ID or slug for the attachment query')
   },
   
-  handler: async ({ itemType, itemId }) => {
+  handler: async ({ itemType, itemId, projectIdentifier }) => {
     try {
       if (!taigaService.isAuthenticated()) {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      const attachments = await taigaService.listAttachments(itemType, itemId);
+      const projectId = projectIdentifier === undefined ? undefined : await resolveProjectId(projectIdentifier);
+      const attachments = await taigaService.listAttachments(itemType, itemId, projectId);
       
       if (attachments.length === 0) {
         return createSuccessResponse(
