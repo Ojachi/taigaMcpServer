@@ -3,74 +3,51 @@
  * Separated to avoid circular dependencies
  */
 
+function getHeader(headers, name) {
+  if (typeof headers?.get === 'function') return headers.get(name);
+  const key = Object.keys(headers ?? {}).find(key => key.toLowerCase() === name);
+  return key === undefined ? undefined : headers[key];
+}
+
+function hasContinuation(value) {
+  return !['', 'false', 'null', 'none'].includes(String(value ?? '').trim().toLowerCase());
+}
+
+function readPage(response, page) {
+  const data = response?.data ?? response;
+  if (Array.isArray(data?.results)) {
+    return { items: data.results, hasMore: hasContinuation(data.next) };
+  }
+  if (!Array.isArray(data)) throw new Error('Unexpected pagination response');
+
+  const header = name => getHeader(response?.headers, name);
+  const count = Number(header('x-pagination-count') ?? NaN);
+  const pageSize = Number(header('x-paginated-by') ?? NaN);
+  const declaredPage = Number(header('x-pagination-current') ?? page);
+  const countShowsMore = String(header('x-paginated')).trim().toLowerCase() === 'true'
+    && Number.isSafeInteger(count) && Number.isSafeInteger(pageSize) && pageSize > 0
+    && Number.isSafeInteger(declaredPage) && declaredPage > 0 && declaredPage * pageSize < count;
+  return { items: data, hasMore: hasContinuation(header('x-pagination-next')) || countShowsMore };
+}
+
 /**
- * Fetch all paginated results from Taiga API
- * Handles both paginated responses (with next/previous links) and non-paginated arrays
- * @param {Function} fetchFunction - Async function that fetches a page of data
- * @param {Object} initialParams - Initial query parameters
- * @param {number} maxPages - Maximum number of pages to fetch (default: 100, safety limit)
- * @returns {Promise<Array>} - Complete array of all items across all pages
+ * Fetch a complete collection, using Taiga pagination headers or a results envelope.
+ * The caller controls the destination; continuation values are only page hints.
  */
 export async function fetchAllPaginated(fetchFunction, initialParams = {}, maxPages = 100) {
-  let allItems = [];
-  let currentPage = 1;
-  let hasMore = true;
-
-  while (hasMore && currentPage <= maxPages) {
+  const allItems = [];
+  for (let page = 1; page <= maxPages; page++) {
+    let result;
     try {
-      // Fetch current page
-      const params = {
-        ...initialParams,
-        page: currentPage
-      };
-
-      const response = await fetchFunction(params);
-
-      // Handle different response formats
-      let items = [];
-      let nextUrl = null;
-
-      if (response.data) {
-        // Check if response has pagination metadata
-        if (Array.isArray(response.data)) {
-          // Simple array response (non-paginated or already processed)
-          items = response.data;
-          hasMore = false; // No pagination info, assume single page
-        } else if (response.data.results && Array.isArray(response.data.results)) {
-          // Paginated response with results array
-          items = response.data.results;
-          nextUrl = response.data.next;
-          hasMore = !!nextUrl;
-        } else {
-          // Unexpected format, treat as single item or empty
-          items = response.data.results || [];
-          hasMore = false;
-        }
-      } else {
-        // Response itself is the data
-        items = Array.isArray(response) ? response : [];
-        hasMore = false;
-      }
-
-      // Add items to result
-      allItems = allItems.concat(items);
-
-      // Check if we should continue
-      if (!hasMore || items.length === 0) {
-        break;
-      }
-
-      currentPage++;
-    } catch (error) {
-      // If pagination fails, return what we have so far
-      console.warn(`Pagination stopped at page ${currentPage}: ${error.message}`);
-      break;
+      result = readPage(await fetchFunction({ ...initialParams, page }), page);
+    } catch (cause) {
+      throw new Error(`Pagination failed at page ${page}`, { cause });
     }
+    if (result.hasMore && result.items.length === 0) {
+      throw new Error(`Empty page ${page} advertised more results`);
+    }
+    allItems.push(...result.items);
+    if (!result.hasMore) return allItems;
   }
-
-  if (currentPage > maxPages) {
-    console.warn(`Reached maximum page limit (${maxPages}). Results may be incomplete.`);
-  }
-
-  return allItems;
+  throw new Error(`Pagination exceeded maximum page limit (${maxPages}); results are incomplete`);
 }

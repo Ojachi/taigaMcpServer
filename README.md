@@ -479,6 +479,17 @@ The system supports two upload methods optimized for different use cases:
 | `deleteWikiPage` | Delete Wiki pages (irreversible) |
 | `watchWikiPage` | Watch/unwatch Wiki pages for notifications |
 
+## Local QA checks
+
+Run the pagination regression tests without Taiga credentials or a network connection:
+
+```sh
+node --test test/paginationOffline.test.js
+```
+
+Paginated lists report a failure rather than silently return partial results when a
+later page fails or the page limit is reached.
+
 ## 🚀 Why Choose Taiga MCP Server?
 
 - **🔥 Zero Setup**: Works immediately with npx
