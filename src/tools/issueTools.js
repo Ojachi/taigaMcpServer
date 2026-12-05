@@ -103,6 +103,7 @@ export const getIssueTool = {
 
 📋 Basic Information:
 - Internal ID: ${issue.id}
+- Version: ${issue.version}
 - Project: ${getSafeValue(issue.project_extra_info?.name)}
 - Status: ${getSafeValue(issue.status_extra_info?.name)}
 - Priority: ${getSafeValue(issue.priority_extra_info?.name)}

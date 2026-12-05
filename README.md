@@ -433,6 +433,8 @@ The system supports two upload methods optimized for different use cases:
 | `getTaskByRef` | Resolve a visible task reference in a specific project |
 | `listTaskStatuses` | List task status IDs for a project |
 | `commentAndTransitionTask` | Add an approved comment and transition the task with its expected version |
+| `updateTask` | Edit explicitly selected fields and verify them against the saved record |
+| `deleteTask` | Delete one explicitly confirmed task and check that it is no longer accessible |
 
 Use `getTaskByRef` for a board reference such as `#17`. Pass the returned
 internal `id`, not `17`, to comments or attachment tools. `getIssue` also
@@ -445,6 +447,15 @@ The tool checks the status and a newly recorded comment after the write. If a
 result says the write was not confirmed, verify the task before retrying. Issue
 creation rejects unknown explicit metadata and verifies the requested fields
 after creation; a readback error may still mean the issue was created.
+
+`updateIssue` and `deleteIssue` use the same identity checks for issues. Supply
+the project, `recordId` (internal ID), `expectedRef`, and `expectedVersion` from
+the current read. Updates accept `subject`, `description`, `assigned_to`,
+`due_date` (`YYYY-MM-DD` or `null`), `status`, and `tags`; issue updates also accept
+`priority`, `severity`, and `type`. Use IDs from the same project. Deletion
+requires the exact `confirmSubject` plus separate user authorization. The
+checked version is a preflight check for deletion, not a server-side
+transaction. Never repeat an unconfirmed write until the record is inspected.
 
 ### 🚀 Batch Operations (3 tools)
 | Tool | Description |

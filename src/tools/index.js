@@ -19,6 +19,7 @@ import { addCommentTool, listCommentsTool, editCommentTool, deleteCommentTool } 
 import { uploadAttachmentTool, listAttachmentsTool, downloadAttachmentTool, deleteAttachmentTool } from './attachmentTools.js';
 import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool } from './epicTools.js';
 import { createWikiPageTool, listWikiPagesTool, getWikiPageTool, updateWikiPageTool, deleteWikiPageTool, watchWikiPageTool } from './wikiTools.js';
+import { updateTaskTool, deleteTaskTool, updateIssueTool, deleteIssueTool } from './recordTools.js';
 
 /**
  * Registry of all available MCP tools
@@ -52,7 +53,9 @@ export const toolRegistry = {
     getTaskTool,
     getTaskByRefTool,
     listTaskStatusesTool,
-    commentAndTransitionTaskTool
+    commentAndTransitionTaskTool,
+    updateTaskTool,
+    deleteTaskTool
   ],
   
   // Issue tools
@@ -62,7 +65,9 @@ export const toolRegistry = {
     createIssueTool,
     addIssueToSprintTool,
     assignIssueTool,
-    updateIssueStatusTool
+    updateIssueStatusTool,
+    updateIssueTool,
+    deleteIssueTool
   ],
   
   // Sprint (milestone) tools

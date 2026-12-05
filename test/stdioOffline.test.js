@@ -23,7 +23,8 @@ test('local MCP starts without credentials and advertises QA tools', { timeout: 
   try {
     const { tools } = await client.listTools();
     const expected = ['createTask', 'listTasks', 'getTask', 'getTaskByRef', 'listTaskStatuses',
-      'listAttachments', 'createIssue', 'commentAndTransitionTask'];
+      'listAttachments', 'downloadAttachment', 'createIssue', 'commentAndTransitionTask',
+      'updateTask', 'deleteTask', 'updateIssue', 'deleteIssue'];
     for (const name of expected) assert.ok(tools.some(tool => tool.name === name), name);
   } finally {
     await client.close();
