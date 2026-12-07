@@ -1039,18 +1039,37 @@ export class TaigaService {
     });
   }
 
-  /**
-   * Delete attachment by ID
-   * @param {number} attachmentId - ID of the attachment to delete
-   * @returns {Promise<void>}
-   */
-  async deleteAttachment(attachmentId) {
+  /** Delete one explicitly identified attachment and verify the result. */
+  async deleteAttachment({ itemType, projectId, itemId, attachmentId, confirmName } = {}) {
+    const isId = value => Number.isSafeInteger(value) && value > 0;
+    if (!['issue', 'task', 'user_story'].includes(itemType) ||
+        ![projectId, itemId, attachmentId].every(isId) ||
+        typeof confirmName !== 'string' || !confirmName.trim()) {
+      throw new Error('Expected attachment type, project, internal owner ID, attachment ID and exact name; no deletion attempted');
+    }
+    const path = `${this.getAttachmentEndpoint(itemType)}/${attachmentId}`;
+    const request = { maxRedirects: 0, timeout: 15_000 };
+    let client, metadata;
     try {
-      const client = await createAuthenticatedClient();
-      await client.delete(`${API_ENDPOINTS.ISSUE_ATTACHMENTS}/${attachmentId}`);
-    } catch (error) {
-      console.error('Failed to delete attachment:', error.message);
-      throw new Error('Failed to delete attachment from Taiga');
+      client = await this.clientFactory();
+      const response = await client.get(path, request);
+      if (response.status !== 200) throw new Error('Unexpected attachment response');
+      metadata = response.data;
+    } catch {
+      throw new Error('Attachment preflight failed; no deletion attempted');
+    }
+    if (metadata?.id !== attachmentId || metadata.project !== projectId ||
+        metadata.object_id !== itemId || metadata.name !== confirmName) {
+      throw new Error('Attachment, project, owner or confirmed name did not match; no deletion attempted');
+    }
+    try {
+      const removed = await client.delete(path, request);
+      if (removed.status !== 204) throw new Error('Deletion response not confirmed');
+      const after = await client.get(path, { ...request, validateStatus: status => [200, 404, 410].includes(status) });
+      if (![404, 410].includes(after.status)) throw new Error('Attachment still accessible');
+      return { itemType, projectId, itemId, attachmentId, deleted: true };
+    } catch {
+      throw new Error(`Deletion of attachment ${attachmentId} not confirmed. Do not retry before checking Taiga.`);
     }
   }
 

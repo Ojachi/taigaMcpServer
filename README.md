@@ -494,6 +494,13 @@ transaction. Never repeat an unconfirmed write until the record is inspected.
 | `downloadAttachment` | Download attachments by ID | Flexible download path management |
 | `deleteAttachment` | Delete attachments | Safe deletion with confirmation |
 
+Deletion works for `task`, `issue` and `user_story`. Resolve the owner to its
+internal ID and obtain the attachment ID and exact filename from the listing.
+Pass `itemType`, `projectIdentifier`, `itemId`, `attachmentId` and the approved
+`confirmName`. The tool verifies the project, owner and exact attachment,
+deletes once, and checks that it no longer exists. ID-only deletion is no
+longer accepted. Do not retry an unconfirmed deletion before checking Taiga.
+
 ### 🏛️ Epic Management (6 tools)
 | Tool | Description |
 |------|-------------|
