@@ -99,16 +99,18 @@ export const listAttachmentsTool = {
   description: 'List all attachments for an Issue, User Story, or Task',
   schema: {
     itemType: z.enum(['issue', 'user_story', 'task']).describe('Type of item to list attachments for'),
-    itemId: z.number().describe('ID of the item to list attachments for')
+    itemId: z.number().int().positive().safe().describe('Internal item ID, not the visible reference. Resolve the item first.'),
+    projectIdentifier: z.string().min(1).optional().describe('Project ID or slug for the attachment query')
   },
   
-  handler: async ({ itemType, itemId }) => {
+  handler: async ({ itemType, itemId, projectIdentifier }) => {
     try {
       if (!taigaService.isAuthenticated()) {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      const attachments = await taigaService.listAttachments(itemType, itemId);
+      const projectId = projectIdentifier === undefined ? undefined : await resolveProjectId(projectIdentifier);
+      const attachments = await taigaService.listAttachments(itemType, itemId, projectId);
       
       if (attachments.length === 0) {
         return createSuccessResponse(
@@ -149,17 +151,18 @@ export const downloadAttachmentTool = {
   name: 'downloadAttachment',
   description: 'Download an attachment by ID',
   schema: {
-    attachmentId: z.number().describe('ID of the attachment to download'),
-    downloadPath: z.string().optional().describe('Optional local path to save the file')
+    attachmentId: z.number().int().positive().safe().describe('Internal attachment ID'),
+    itemType: z.enum(['issue', 'user_story', 'task']).optional().describe('Attachment owner type; defaults to issue'),
+    downloadPath: z.string().optional().describe('Optional destination under the configured download folder')
   },
   
-  handler: async ({ attachmentId, downloadPath }) => {
+  handler: async ({ attachmentId, downloadPath, itemType }) => {
     try {
       if (!taigaService.isAuthenticated()) {
         return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
       }
 
-      const result = await taigaService.downloadAttachment(attachmentId, downloadPath);
+      const result = await taigaService.downloadAttachment(attachmentId, downloadPath, itemType);
       
       return createSuccessResponse(
         `${SUCCESS_MESSAGES.ATTACHMENT_DOWNLOADED}\n\n` +
@@ -169,47 +172,48 @@ export const downloadAttachmentTool = {
         `- 文件大小: ${(result.size / 1024).toFixed(2)} KB`
       );
     } catch (error) {
-      console.error('Error downloading attachment:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.ATTACHMENT_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_DOWNLOAD_ATTACHMENT);
+      return createErrorResponse(error.message);
     }
   }
 };
 
-/**
- * Delete attachment tool
- * Deletes an attachment by ID
- */
-export const deleteAttachmentTool = {
-  name: 'deleteAttachment',
-  description: 'Delete an attachment by ID',
-  schema: {
-    attachmentId: z.number().describe('ID of the attachment to delete')
-  },
-  
-  handler: async ({ attachmentId }) => {
-    try {
-      if (!taigaService.isAuthenticated()) {
-        return createErrorResponse(ERROR_MESSAGES.AUTHENTICATION_FAILED);
+export function createDeleteAttachmentTool({ service = taigaService, resolveProject = resolveProjectId } = {}) {
+  const id = z.number().int().positive().safe();
+  const schema = {
+    itemType: z.enum(['issue', 'user_story', 'task']),
+    projectIdentifier: z.string().regex(/^[a-z0-9_-]+$/i)
+      .refine(value => Number.isNaN(Number(value)) || /^[1-9]\d*$/.test(value))
+      .describe('Decimal project ID or slug'),
+    itemId: id.describe('Internal owner ID, not the visible reference'),
+    attachmentId: id.describe('Internal attachment ID'),
+    confirmName: z.string().refine(value => value.trim().length > 0).describe('Exact filename explicitly approved for deletion'),
+  };
+  const input = z.object(schema).strict();
+  return {
+    name: 'deleteAttachment',
+    description: 'Delete one explicitly confirmed task, issue, or user story attachment',
+    schema,
+    handler: async args => {
+      const parsed = input.safeParse(args);
+      if (!parsed.success) return createErrorResponse('Invalid attachment identity or missing confirmation; no deletion attempted');
+      const { projectIdentifier, ...target } = parsed.data;
+      let projectId;
+      try {
+        projectId = Number(await resolveProject(projectIdentifier));
+        if (!id.safeParse(projectId).success) throw new Error('Invalid project ID');
+      } catch {
+        return createErrorResponse('Project lookup failed; no deletion attempted');
       }
+      try {
+        return createSuccessResponse(JSON.stringify(await service.deleteAttachment({ ...target, projectId })));
+      } catch (error) {
+        return createErrorResponse(error.message);
+      }
+    },
+  };
+}
 
-      await taigaService.deleteAttachment(attachmentId);
-      
-      return createSuccessResponse(
-        `${SUCCESS_MESSAGES.ATTACHMENT_DELETED}\n\n` +
-        `附件 ID: ${attachmentId} 已成功刪除`
-      );
-    } catch (error) {
-      console.error('Error deleting attachment:', error);
-      if (error.response?.status === 404) {
-        return createErrorResponse(ERROR_MESSAGES.ATTACHMENT_NOT_FOUND);
-      }
-      return createErrorResponse(ERROR_MESSAGES.FAILED_TO_DELETE_ATTACHMENT);
-    }
-  }
-};
+export const deleteAttachmentTool = createDeleteAttachmentTool();
 
 /**
  * Register all attachment tools with the MCP server

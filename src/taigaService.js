@@ -1,11 +1,86 @@
 import { createAuthenticatedClient, getAuthToken } from './taigaAuth.js';
 import { API_ENDPOINTS, ERROR_MESSAGES } from './constants.js';
 import { fetchAllPaginated } from './pagination.js';
+import { downloadAttachmentSafely } from './attachmentDownload.js';
 
 /**
  * Service for interacting with the Taiga API
  */
 export class TaigaService {
+  constructor({ clientFactory = createAuthenticatedClient } = {}) {
+    this.clientFactory = clientFactory;
+  }
+
+  async listTasks(projectId, userStoryId) {
+    const client = await this.clientFactory();
+    const filters = { project: projectId, ...(userStoryId !== undefined && { user_story: userStoryId }) };
+    return fetchAllPaginated(params => client.get(API_ENDPOINTS.TASKS, { params }), filters);
+  }
+
+  async getTask(taskId) {
+    if (!Number.isSafeInteger(taskId) || taskId < 1) throw new Error('Invalid internal task ID');
+    const client = await this.clientFactory();
+    const { data } = await client.get(`${API_ENDPOINTS.TASKS}/${taskId}`);
+    if (data?.id !== taskId) throw new Error('Returned task does not match the requested internal ID');
+    return data;
+  }
+
+  async getTaskByRef(projectId, taskRef) {
+    const project = Number(projectId);
+    if (!Number.isSafeInteger(project) || project < 1 || !Number.isSafeInteger(taskRef) || taskRef < 1) {
+      throw new Error('Invalid project ID or task reference');
+    }
+    const client = await this.clientFactory();
+    const { data } = await client.get(`${API_ENDPOINTS.TASKS}/by_ref`, { params: { project, ref: taskRef } });
+    if (data?.project !== project || data.ref !== taskRef || !Number.isSafeInteger(data.id) || data.id < 1) {
+      throw new Error('Returned task does not match the requested project and reference');
+    }
+    return data;
+  }
+
+  /**
+   * Add a comment and change a known task's status in one versioned write.
+   * An unconfirmed write must never be retried automatically.
+   */
+  async commentAndTransitionTask({ projectId, taskRef, taskId, expectedVersion, statusId, comment }) {
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 ||
+        typeof comment !== 'string' || !comment.trim()) {
+      throw new Error('Expected a task version and non-empty comment');
+    }
+    const current = await this.getTaskByRef(projectId, taskRef);
+    if (current.id !== taskId || current.version !== expectedVersion) {
+      throw new Error('Task ID or version changed; review the current task before writing');
+    }
+    const statuses = await this.getTaskStatuses(current.project);
+    if (!Number.isSafeInteger(statusId) || statusId < 1 ||
+        !statuses.some(status => status.id === statusId) || current.status === statusId) {
+      throw new Error('Target status must be a different status in the requested project');
+    }
+
+    const existing = await this.getItemHistory('task', taskId);
+    const seen = new Set(existing.map(entry => entry.id));
+    const client = await this.clientFactory();
+    try {
+      const { data: updated } = await client.patch(`${API_ENDPOINTS.TASKS}/${taskId}`, {
+        version: expectedVersion,
+        status: statusId,
+        comment,
+      });
+      const confirmed = await this.getTask(taskId);
+      const history = await this.getItemHistory('task', taskId);
+      const matches = history.filter(entry => entry.id && !seen.has(entry.id) && entry.comment === comment);
+      if (confirmed.project !== current.project || confirmed.ref !== taskRef || confirmed.status !== statusId ||
+          !Number.isSafeInteger(confirmed.version) || confirmed.version <= expectedVersion ||
+          confirmed.version !== updated?.version || matches.length !== 1) {
+        throw new Error('Status or new comment did not match the readback');
+      }
+      return { id: taskId, ref: taskRef, project: confirmed.project, version: confirmed.version,
+        status: confirmed.status, commentId: matches[0].id };
+    } catch (cause) {
+      throw new Error(`Task #${taskRef} write not confirmed. Do not retry before checking Taiga.`, { cause });
+    }
+  }
+
   /**
    * Check if user is authenticated
    * @returns {boolean} - Whether user has valid authentication
@@ -234,7 +309,7 @@ export class TaigaService {
    */
   async getTaskStatuses(projectId) {
     try {
-      const client = await createAuthenticatedClient();
+      const client = await this.clientFactory();
       const response = await client.get(API_ENDPOINTS.TASK_STATUSES, {
         params: { project: projectId }
       });
@@ -607,10 +682,11 @@ export class TaigaService {
    */
   async getItemHistory(itemType, itemId) {
     try {
-      const client = await createAuthenticatedClient();
+      const client = await this.clientFactory();
       const objectType = this.getHistoryObjectType(itemType);
-      const response = await client.get(`${API_ENDPOINTS.HISTORY}/${objectType}/${itemId}`);
-      return response.data;
+      return await fetchAllPaginated(params =>
+        client.get(`${API_ENDPOINTS.HISTORY}/${objectType}/${itemId}`, { params })
+      );
     } catch (error) {
       console.error('Failed to get item history:', error.message);
       throw new Error('Failed to get item history from Taiga');
@@ -932,18 +1008,12 @@ export class TaigaService {
    * @param {number} itemId - ID of the item
    * @returns {Promise<Array>} - List of attachments
    */
-  async listAttachments(itemType, itemId) {
+  async listAttachments(itemType, itemId, projectId) {
     try {
-      const client = await createAuthenticatedClient();
+      const client = await this.clientFactory();
       const endpoint = this.getAttachmentEndpoint(itemType);
-      
-      const response = await client.get(endpoint, {
-        params: {
-          object_id: itemId
-        }
-      });
-      
-      return response.data;
+      const filters = { ...(projectId !== undefined && { project: projectId }), object_id: itemId };
+      return await fetchAllPaginated(params => client.get(endpoint, { params }), filters);
     } catch (error) {
       console.error('Failed to list attachments:', error.message);
       throw new Error('Failed to list attachments from Taiga');
@@ -953,60 +1023,53 @@ export class TaigaService {
   /**
    * Download attachment by ID
    * @param {number} attachmentId - ID of the attachment
-   * @param {string} [downloadPath] - Optional path to save the file
+   * @param {string} [downloadPath] - Optional path inside the configured download folder
+   * @param {string} [itemType] - Attachment owner type; default preserves issue downloads
    * @returns {Promise<Object>} - Download result with filename and path
    */
-  async downloadAttachment(attachmentId, downloadPath) {
-    try {
-      const client = await createAuthenticatedClient();
-      const fs = await import('fs');
-      const path = await import('path');
-      
-      // First get attachment details
-      const attachmentResponse = await client.get(`${API_ENDPOINTS.ISSUE_ATTACHMENTS}/${attachmentId}`);
-      const attachment = attachmentResponse.data;
-      
-      // Download the file
-      const fileResponse = await client.get(attachment.url, {
-        responseType: 'stream'
-      });
-      
-      // Determine save path
-      const filename = attachment.name || `attachment_${attachmentId}`;
-      const savedPath = downloadPath || path.default.join(process.cwd(), filename);
-      
-      // Save file
-      const writer = fs.default.createWriteStream(savedPath);
-      fileResponse.data.pipe(writer);
-      
-      return new Promise((resolve, reject) => {
-        writer.on('finish', () => {
-          resolve({
-            filename,
-            savedPath,
-            size: attachment.size
-          });
-        });
-        writer.on('error', reject);
-      });
-    } catch (error) {
-      console.error('Failed to download attachment:', error.message);
-      throw new Error('Failed to download attachment from Taiga');
+  async downloadAttachment(attachmentId, downloadPath, itemType = 'issue') {
+    if (!['issue', 'task', 'user_story'].includes(itemType)) {
+      throw new Error('Unknown attachment owner type');
     }
+    return downloadAttachmentSafely({
+      client: await this.clientFactory(),
+      endpoint: this.getAttachmentEndpoint(itemType),
+      attachmentId,
+      downloadPath,
+    });
   }
 
-  /**
-   * Delete attachment by ID
-   * @param {number} attachmentId - ID of the attachment to delete
-   * @returns {Promise<void>}
-   */
-  async deleteAttachment(attachmentId) {
+  /** Delete one explicitly identified attachment and verify the result. */
+  async deleteAttachment({ itemType, projectId, itemId, attachmentId, confirmName } = {}) {
+    const isId = value => Number.isSafeInteger(value) && value > 0;
+    if (!['issue', 'task', 'user_story'].includes(itemType) ||
+        ![projectId, itemId, attachmentId].every(isId) ||
+        typeof confirmName !== 'string' || !confirmName.trim()) {
+      throw new Error('Expected attachment type, project, internal owner ID, attachment ID and exact name; no deletion attempted');
+    }
+    const path = `${this.getAttachmentEndpoint(itemType)}/${attachmentId}`;
+    const request = { maxRedirects: 0, timeout: 15_000 };
+    let client, metadata;
     try {
-      const client = await createAuthenticatedClient();
-      await client.delete(`${API_ENDPOINTS.ISSUE_ATTACHMENTS}/${attachmentId}`);
-    } catch (error) {
-      console.error('Failed to delete attachment:', error.message);
-      throw new Error('Failed to delete attachment from Taiga');
+      client = await this.clientFactory();
+      const response = await client.get(path, request);
+      if (response.status !== 200) throw new Error('Unexpected attachment response');
+      metadata = response.data;
+    } catch {
+      throw new Error('Attachment preflight failed; no deletion attempted');
+    }
+    if (metadata?.id !== attachmentId || metadata.project !== projectId ||
+        metadata.object_id !== itemId || metadata.name !== confirmName) {
+      throw new Error('Attachment, project, owner or confirmed name did not match; no deletion attempted');
+    }
+    try {
+      const removed = await client.delete(path, request);
+      if (removed.status !== 204) throw new Error('Deletion response not confirmed');
+      const after = await client.get(path, { ...request, validateStatus: status => [200, 404, 410].includes(status) });
+      if (![404, 410].includes(after.status)) throw new Error('Attachment still accessible');
+      return { itemType, projectId, itemId, attachmentId, deleted: true };
+    } catch {
+      throw new Error(`Deletion of attachment ${attachmentId} not confirmed. Do not retry before checking Taiga.`);
     }
   }
 

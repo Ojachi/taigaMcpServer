@@ -1,12 +1,30 @@
 # 🚀 Taiga MCP Server
 
-A powerful **Model Context Protocol (MCP)** server that enables natural language interaction with **Taiga project management** systems. Seamlessly manage your projects, sprints, user stories, tasks, and issues through conversational AI.
+A **Model Context Protocol (MCP)** server for working with Taiga. This
+[fork](https://github.com/Ojachi/taigaMcpServer) of
+[`greddy7574/taigaMcpServer`](https://github.com/greddy7574/taigaMcpServer)
+adds reliability and verification to common QA workflows.
 
-> 🤖 **AI-Powered Development**: This project was developed collaboratively with **Claude Code** (claude.ai/code), showcasing the potential of AI-assisted software development.
+[![Upstream npm version](https://badge.fury.io/js/taiga-mcp-server.svg)](https://badge.fury.io/js/taiga-mcp-server)
+[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](LICENSE)
 
-[![npm version](https://badge.fury.io/js/taiga-mcp-server.svg)](https://badge.fury.io/js/taiga-mcp-server)
-[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
-[![GitHub](https://img.shields.io/badge/GitHub-taigaMcpServer-blue?logo=github)](https://github.com/greddy7574/taigaMcpServer)
+## What this fork adds
+
+| Workflow | What changed |
+| --- | --- |
+| Project reads | Paginated lists fail explicitly rather than silently returning partial results. Task lookup accepts a visible reference scoped to a project. |
+| Tasks and issues | Create a standalone task in an open sprint, add a comment while changing a task's status, and update or delete a confirmed task or issue. Check identity, version where applicable, and the saved result. |
+| Attachments | Download protected files without sending the API bearer token or cookies to the media endpoint. Before deleting an attachment, verify its project, owner, ID, and exact filename. |
+
+**Migration note:** `deleteAttachment` no longer accepts only `attachmentId`.
+See [File Attachments](#-file-attachments-4-tools) for the required fields. An
+unconfirmed write is not safe to repeat until the record has been checked.
+
+This fork runs locally over `stdio`. To use these changes, run the fork
+checkout rather than the upstream npm package. Selected task and issue flows
+were verified on disposable Taiga Cloud records; other paths, such as deleting
+a user-story attachment, have offline coverage only. This is not full Taiga
+API coverage; see the [coverage backlog](TAIGA_API_BACKLOG.md).
 
 ## ✨ Features
 
@@ -14,7 +32,7 @@ A powerful **Model Context Protocol (MCP)** server that enables natural language
 - **Projects**: List and view project details
 - **Sprints**: Create, list, and track sprint progress with detailed statistics
 - **User Stories**: Create and manage user stories within projects
-- **Tasks**: Create tasks linked to user stories
+- **Tasks**: Create tasks linked to user stories or standalone tasks in an open sprint
 - **Issues**: Full issue lifecycle management with sprint associations
 
 ### 🔗 Advanced Sprint-Issue Tracking
@@ -78,8 +96,16 @@ A powerful **Model Context Protocol (MCP)** server that enables natural language
 - **Node.js** (v14 or higher) - [Download here](https://nodejs.org)
 - **Taiga account** with API access
 
-### Option 1: NPX (Recommended)
-No installation required - runs latest version automatically:
+### Run this fork locally
+
+From the checkout, install the locked dependencies with `npm ci`. Configure
+your Taiga connection locally, then point your MCP client at `node src/index.js`
+with the checkout as its working directory. Supply credentials through your
+client's approved secret storage or environment; do not commit them.
+
+### Upstream package: NPX
+
+These commands run upstream packages, not the fork checkout:
 
 ```bash
 # NPM Registry (official)
@@ -89,7 +115,7 @@ npx taiga-mcp-server
 npx @greddy7574/taiga-mcp-server
 ```
 
-### Option 2: Global Installation
+### Upstream package: Global installation
 ```bash
 # From NPM Registry
 npm install -g taiga-mcp-server
@@ -99,7 +125,7 @@ taiga-mcp
 npm install -g @greddy7574/taiga-mcp-server
 ```
 
-### Option 3: Docker Deployment
+### Docker deployment
 ```bash
 # Build the image
 docker build -t taiga-mcp-server .
@@ -384,7 +410,7 @@ The system supports two upload methods optimized for different use cases:
 🗑️ Returns: Wiki page permanently deleted with confirmation details
 ```
 
-## 🔧 Available Tools (42 Total)
+## 🔧 Available Tools (56 Total)
 
 ### 🔐 Authentication (1 tool)
 | Tool | Description |
@@ -406,7 +432,7 @@ The system supports two upload methods optimized for different use cases:
 | `createMilestone` | Create new sprints with dates |
 | `getIssuesByMilestone` | View all issues in a sprint |
 
-### 🐛 Issue Management (6 tools)
+### 🐛 Issue Management (8 tools)
 | Tool | Description |
 |------|-------------|
 | `listIssues` | List issues with sprint info |
@@ -415,19 +441,57 @@ The system supports two upload methods optimized for different use cases:
 | `updateIssueStatus` | Update issue status (e.g., "In Progress", "Done") |
 | `addIssueToSprint` | Assign issues to sprints or remove from sprints |
 | `assignIssue` | Assign issues to team members or unassign |
+| `updateIssue` | Edit selected issue fields and verify the saved record |
+| `deleteIssue` | Delete an explicitly confirmed issue and verify its absence |
 
-### 📝 User Story Management (4 tools)
+### 📝 User Story Management (5 tools)
 | Tool | Description |
 |------|-------------|
 | `listUserStories` | View user stories in a project |
 | `getUserStory` | Get detailed user story information |
 | `createUserStory` | Create new user stories |
 | `assignUserStoryToSprint` | Assign a user story to a sprint or unassign it |
+| `updateUserStoryStatus` | Change a user story's status |
 
-### ✅ Task Management (1 tool)
+### ✅ Task Management (9 tools)
 | Tool | Description |
 |------|-------------|
 | `createTask` | Create tasks linked to user stories |
+| `createTaskInSprint` | Create and verify a standalone task in a specific open sprint |
+| `listTasks` | List tasks for a project, optionally filtered by an internal user story ID |
+| `getTask` | Read a task by internal ID |
+| `getTaskByRef` | Resolve a visible task reference in a specific project |
+| `listTaskStatuses` | List task status IDs for a project |
+| `commentAndTransitionTask` | Add an approved comment and transition the task with its expected version |
+| `updateTask` | Edit explicitly selected fields and verify them against the saved record |
+| `deleteTask` | Delete one explicitly confirmed task and check that it is no longer accessible |
+
+Use `getTaskByRef` for a board reference such as `#17`. Pass the returned
+internal `id`, not `17`, to comments or attachment tools. `getIssue` also
+displays the issue's internal ID. Attachment lists accept an optional project
+identifier and report failure if they cannot retrieve all pages.
+
+For a standalone task, use `createTaskInSprint` with the project,
+`milestoneId` and `expectedMilestoneName` from `listMilestones`. It rejects a
+closed or mismatched sprint and verifies the newly saved task. The existing
+`createTask` still requires a user story. On unconfirmed creation, check
+Taiga before retrying instead of creating a duplicate.
+
+For a task transition, use the task's internal ID and version returned by
+`getTaskByRef`, plus the project's destination status ID from `listTaskStatuses`.
+The tool checks the status and a newly recorded comment after the write. If a
+result says the write was not confirmed, verify the task before retrying. Issue
+creation rejects unknown explicit metadata and verifies the requested fields
+after creation; a readback error may still mean the issue was created.
+
+`updateIssue` and `deleteIssue` use the same identity checks for issues. Supply
+the project, `recordId` (internal ID), `expectedRef`, and `expectedVersion` from
+the current read. Updates accept `subject`, `description`, `assigned_to`,
+`due_date` (`YYYY-MM-DD` or `null`), `status`, and `tags`; issue updates also accept
+`priority`, `severity`, and `type`. Use IDs from the same project. Deletion
+requires the exact `confirmSubject` plus separate user authorization. The
+checked version is a preflight check for deletion, not a server-side
+transaction. Never repeat an unconfirmed write until the record is inspected.
 
 ### 🚀 Batch Operations (3 tools)
 | Tool | Description |
@@ -459,6 +523,13 @@ The system supports two upload methods optimized for different use cases:
 | `downloadAttachment` | Download attachments by ID | Flexible download path management |
 | `deleteAttachment` | Delete attachments | Safe deletion with confirmation |
 
+Deletion works for `task`, `issue` and `user_story`. Resolve the owner to its
+internal ID and obtain the attachment ID and exact filename from the listing.
+Pass `itemType`, `projectIdentifier`, `itemId`, `attachmentId` and the approved
+`confirmName`. The tool verifies the project, owner and exact attachment,
+deletes once, and checks that it no longer exists. ID-only deletion is no
+longer accepted. Do not retry an unconfirmed deletion before checking Taiga.
+
 ### 🏛️ Epic Management (6 tools)
 | Tool | Description |
 |------|-------------|
@@ -479,6 +550,36 @@ The system supports two upload methods optimized for different use cases:
 | `deleteWikiPage` | Delete Wiki pages (irreversible) |
 | `watchWikiPage` | Watch/unwatch Wiki pages for notifications |
 
+### Protected attachments
+
+Use `downloadAttachment` with the internal attachment ID and its `itemType`
+(`task`, `issue`, or `user_story`; the default is `issue`). The Taiga API
+authenticates access to the metadata. The file request uses only the temporary
+signed URL, never the API bearer or cookies, and does not follow redirects.
+
+By default only the API's HTTPS origin is accepted. To allow Taiga Cloud's
+separate media server, configure `TAIGA_MEDIA_ORIGINS` with the exact origin
+`https://media-protected.taiga.io` after authorizing that destination. Separate
+multiple exact origins with commas; wildcards are not supported. Signed URLs
+should never be copied into logs, reports, or prompts.
+
+Downloads are limited to 20 MiB. Files are saved without overwriting under
+`TAIGA_DOWNLOAD_ROOT` (an existing directory; default: the process working
+directory). An optional `downloadPath` names a destination or existing folder
+within that root. A failed transfer leaves no partial destination file.
+
+## Local QA checks
+
+After installing locked dependencies, run the simulated QA and local MCP smoke
+tests in a checkout without a `.env` file. These do not require Taiga access:
+
+```sh
+node --test test/*Offline.test.js
+```
+
+Paginated lists report a failure rather than silently return partial results when a
+later page fails or the page limit is reached.
+
 ## 🚀 Why Choose Taiga MCP Server?
 
 - **🔥 Zero Setup**: Works immediately with npx
@@ -496,11 +597,11 @@ The system supports two upload methods optimized for different use cases:
 
 ## 🙏 Acknowledgments
 
-### Attribution and Legal Notice
-This project was **inspired by** [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA) by [adriapedralbes](https://github.com/adriapedralbes). This version represents a substantial rewrite and reimplementation with entirely new architecture, features, and functionality while using the same ISC license terms.
-
-### AI-Assisted Development
-🤖 **Developed with Claude Code**: This entire project was collaboratively developed with [Claude Code](https://claude.ai/code), demonstrating the power of AI-assisted software development. The architecture, implementation, testing, and documentation were all created through human-AI collaboration.
+This fork is based on
+[`greddy7574/taigaMcpServer`](https://github.com/greddy7574/taigaMcpServer).
+The upstream project credits [adriapedralbes/mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA)
+as its inspiration. See [LICENSE](LICENSE) for the original copyright,
+permission, and attribution notices and this fork's attribution.
 
 ### Key Enhancements
 From the original basic concept, this version expanded to include:
@@ -569,18 +670,12 @@ git push origin main --tags    # Trigger automated publishing
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome! Please visit our [GitHub repository](https://github.com/greddy7574/taigaMcpServer) to contribute.
+For changes specific to this fork, see
+[`Ojachi/taigaMcpServer`](https://github.com/Ojachi/taigaMcpServer).
 
 ## 📄 License
 
-ISC License - This project is licensed under the ISC License, same as the original [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA).
-
-### Project Information
-- **Original Inspiration**: [adriapedralbes](https://github.com/adriapedralbes) / [mcpTAIGA](https://github.com/adriapedralbes/mcpTAIGA)
-- **This Implementation**: Substantial rewrite by greddy7574@gmail.com with AI assistance from Claude Code
-- **License**: ISC License
-- **Architecture**: Entirely new modular design with 33 MCP tools across 11 categories
-- **Current Version**: v1.8.0 - Enterprise Integration Edition with Epic Management
+Distributed under the [ISC License](LICENSE), retaining the upstream notices.
 
 ---
 

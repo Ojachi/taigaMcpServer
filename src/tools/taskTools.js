@@ -15,6 +15,72 @@ import {
 
 const taigaService = new TaigaService();
 
+export function createTaskReadTools({ service = taigaService, resolveProject = resolveProjectId } = {}) {
+  const internalId = z.number().int().positive().safe();
+  const project = z.string().min(1).describe('Project ID or slug');
+  const read = operation => async args => {
+    try {
+      return createSuccessResponse(JSON.stringify(await operation(args), null, 2));
+    } catch (error) {
+      return createErrorResponse(`Task lookup failed: ${error.message}`);
+    }
+  };
+
+  return {
+    listTasksTool: {
+      name: 'listTasks',
+      schema: {
+        projectIdentifier: project,
+        userStoryId: internalId.optional().describe('Internal parent user story ID, not its visible reference'),
+      },
+      handler: read(async ({ projectIdentifier, userStoryId }) =>
+        service.listTasks(await resolveProject(projectIdentifier), userStoryId)),
+    },
+    getTaskTool: {
+      name: 'getTask',
+      schema: { taskId: internalId.describe('Internal task ID, not its visible reference') },
+      handler: read(({ taskId }) => service.getTask(taskId)),
+    },
+    getTaskByRefTool: {
+      name: 'getTaskByRef',
+      schema: {
+        projectIdentifier: project,
+        taskRef: internalId.describe('Visible numeric task reference (omit the # prefix)'),
+      },
+      handler: read(async ({ projectIdentifier, taskRef }) =>
+        service.getTaskByRef(await resolveProject(projectIdentifier), taskRef)),
+    },
+    listTaskStatusesTool: {
+      name: 'listTaskStatuses',
+      schema: { projectIdentifier: project },
+      handler: read(async ({ projectIdentifier }) => service.getTaskStatuses(await resolveProject(projectIdentifier))),
+    },
+  };
+}
+
+export const { listTasksTool, getTaskTool, getTaskByRefTool, listTaskStatusesTool } = createTaskReadTools();
+
+export const commentAndTransitionTaskTool = {
+  name: 'commentAndTransitionTask',
+  schema: {
+    projectIdentifier: z.string().min(1).describe('Project ID or slug'),
+    taskRef: z.number().int().positive().safe().describe('Visible task reference'),
+    taskId: z.number().int().positive().safe().describe('Internal task ID confirmed by getTaskByRef'),
+    expectedVersion: z.number().int().nonnegative().safe().describe('Version confirmed by getTaskByRef'),
+    statusId: z.number().int().positive().safe().describe('Confirmed destination task-status ID in this project'),
+    comment: z.string().refine(value => value.trim().length > 0).describe('Approved comment text'),
+  },
+  handler: async ({ projectIdentifier, ...args }) => {
+    try {
+      const projectId = await resolveProjectId(projectIdentifier);
+      const result = await taigaService.commentAndTransitionTask({ ...args, projectId });
+      return createSuccessResponse(JSON.stringify(result, null, 2));
+    } catch (error) {
+      return createErrorResponse(error.message);
+    }
+  },
+};
+
 /**
  * Tool to create a new task
  */

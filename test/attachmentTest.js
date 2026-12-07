@@ -155,9 +155,13 @@ async function runAttachmentTests() {
       const { z } = await import('zod');
       const deleteSchema = z.object(deleteAttachmentTool.schema);
       const deleteResult = deleteSchema.parse({
-        attachmentId: 999
+        attachmentId: 999,
+        itemType: 'task',
+        projectIdentifier: '42',
+        itemId: 23,
+        confirmName: 'fixture.txt'
       });
-      assert(deleteResult.attachmentId === 999, 'deleteAttachment schema validates attachmentId');
+      assert(deleteResult.attachmentId === 999 && deleteResult.itemId === 23, 'deleteAttachment schema validates attachment and owner IDs');
     } catch (error) {
       assert(false, `deleteAttachment schema validation failed: ${error.message}`);
     }

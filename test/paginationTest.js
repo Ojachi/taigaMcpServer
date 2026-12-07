@@ -3,6 +3,8 @@
  * Tests the pagination support for all list operations
  */
 
+import assert from 'node:assert/strict';
+
 import { TaigaService } from '../src/taigaService.js';
 import { fetchAllPaginated } from '../src/pagination.js';
 
@@ -146,12 +148,15 @@ async function testFetchAllPaginatedMaxLimit() {
       };
     };
 
-    const result = await fetchAllPaginated(mockFetchFunction, {}, 5);
+    await assert.rejects(
+      fetchAllPaginated(mockFetchFunction, {}, 5),
+      /maximum page limit/
+    );
 
     printResult(
-      'Max page limit prevents infinite loops',
-      callCount === 5 && result.length === 5,
-      `Expected 5 calls and items, got ${callCount} calls and ${result.length} items`
+      'Max page limit rejects incomplete results',
+      callCount === 5,
+      `Expected 5 calls, got ${callCount}`
     );
 
   } catch (error) {

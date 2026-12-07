@@ -102,6 +102,8 @@ export const getIssueTool = {
       const issueDetails = `Issue Details: #${issue.ref} - ${issue.subject}
 
 📋 Basic Information:
+- Internal ID: ${issue.id}
+- Version: ${issue.version}
 - Project: ${getSafeValue(issue.project_extra_info?.name)}
 - Status: ${getSafeValue(issue.status_extra_info?.name)}
 - Priority: ${getSafeValue(issue.priority_extra_info?.name)}
@@ -131,9 +133,8 @@ ${getSafeValue(issue.description, STATUS_LABELS.NO_DESCRIPTION)}
 /**
  * Tool to create a new issue
  */
-export const createIssueTool = {
-  name: 'createIssue',
-  schema: {
+export function createIssueWriter({ service = taigaService, resolveProject = resolveProjectId } = {}) {
+  const schema = {
     projectIdentifier: z.string().describe('Project ID or slug'),
     subject: z.string().describe('Issue title/subject'),
     description: z.string().optional().describe('Issue description'),
@@ -142,69 +143,77 @@ export const createIssueTool = {
     severity: z.string().optional().describe('Severity name (e.g., "Minor", "Critical")'),
     type: z.string().optional().describe('Issue type name (e.g., "Bug", "Enhancement")'),
     tags: z.array(z.string()).optional().describe('Array of tags'),
-  },
-  handler: async ({ projectIdentifier, subject, description, status, priority, severity, type, tags }) => {
+  };
+  const handler = async ({ projectIdentifier, subject, description, status, priority, severity, type, tags }) => {
     try {
-      const projectId = await resolveProjectId(projectIdentifier);
-
-      // Get status ID if a status name was provided
-      let statusId = undefined;
-      if (status) {
-        const statuses = await taigaService.getIssueStatuses(projectId);
-        statusId = findIdByName(statuses, status);
+      const projectId = await resolveProject(projectIdentifier);
+      const metadata = {};
+      const choices = [
+        ['status', status, () => service.getIssueStatuses(projectId)],
+        ['priority', priority, () => service.getIssuePriorities(projectId)],
+        ['severity', severity, () => service.getIssueSeverities(projectId)],
+        ['type', type, () => service.getIssueTypes(projectId)],
+      ];
+      for (const [field, name, list] of choices) {
+        if (name === undefined) continue;
+        const id = findIdByName(await list(), name);
+        if (!Number.isSafeInteger(id) || id < 1) throw new Error(`Unknown issue ${field} in this project`);
+        metadata[field] = id;
       }
 
-      // Get priority ID if a priority name was provided
-      let priorityId = undefined;
-      if (priority) {
-        const priorities = await taigaService.getIssuePriorities(projectId);
-        priorityId = findIdByName(priorities, priority);
+      let createdIssue;
+      try {
+        createdIssue = await service.createIssue({
+          project: projectId,
+          subject,
+          ...(description !== undefined && { description }),
+          ...(tags !== undefined && { tags }),
+          ...metadata,
+        });
+      } catch {
+        return createErrorResponse('Issue creation not confirmed. Check Taiga before retrying.');
       }
-
-      // Get severity ID if a severity name was provided
-      let severityId = undefined;
-      if (severity) {
-        const severities = await taigaService.getIssueSeverities(projectId);
-        severityId = findIdByName(severities, severity);
+      if (!Number.isSafeInteger(createdIssue?.id) || createdIssue.id < 1) {
+        return createErrorResponse('Issue creation returned no confirmed internal ID. Check Taiga before retrying.');
       }
-
-      // Get type ID if a type name was provided
-      let typeId = undefined;
-      if (type) {
-        const types = await taigaService.getIssueTypes(projectId);
-        typeId = findIdByName(types, type);
+      const fields = Object.keys(metadata);
+      if (fields.length) {
+        const identity = Number.isSafeInteger(createdIssue.ref) ? `#${createdIssue.ref}` : `ID ${createdIssue.id}`;
+        let saved;
+        try {
+          saved = await service.getIssue(createdIssue.id);
+        } catch {
+          return createErrorResponse(`Created issue ${identity}, but readback failed. Do not retry creation.`);
+        }
+        if (saved?.id !== createdIssue.id || Number(saved.project) !== Number(projectId)) {
+          return createErrorResponse(`Created issue ${identity}, but readback identity did not match. Do not retry creation.`);
+        }
+        const mismatches = fields.filter(field => saved[field] !== metadata[field]);
+        if (mismatches.length) {
+          return createErrorResponse(`Created issue ${identity}, but ${mismatches.join(', ')} did not match. Do not retry creation.`);
+        }
+        createdIssue = saved;
       }
-
-      // Create the issue
-      const issueData = {
-        project: projectId,
-        subject,
-        description,
-        status: statusId,
-        priority: priorityId,
-        severity: severityId,
-        type: typeId,
-        tags,
-      };
-
-      const createdIssue = await taigaService.createIssue(issueData);
 
       const creationDetails = `${SUCCESS_MESSAGES.ISSUE_CREATED}
 
 Subject: ${createdIssue.subject}
 Reference: #${createdIssue.ref}
-Status: ${getSafeValue(createdIssue.status_extra_info?.name, 'Default status')}
-Priority: ${getSafeValue(createdIssue.priority_extra_info?.name, 'Default priority')}
-Severity: ${getSafeValue(createdIssue.severity_extra_info?.name, 'Default severity')}
-Type: ${getSafeValue(createdIssue.type_extra_info?.name, 'Default type')}
+Status: ${getSafeValue(createdIssue.status_extra_info?.name, status ?? 'Default status')}
+Priority: ${getSafeValue(createdIssue.priority_extra_info?.name, priority ?? 'Default priority')}
+Severity: ${getSafeValue(createdIssue.severity_extra_info?.name, severity ?? 'Default severity')}
+Type: ${getSafeValue(createdIssue.type_extra_info?.name, type ?? 'Default type')}
 Project: ${getSafeValue(createdIssue.project_extra_info?.name)}`;
 
       return createSuccessResponse(creationDetails);
     } catch (error) {
       return createErrorResponse(`Failed to create issue: ${error.message}`);
     }
-  }
-};
+  };
+  return { name: 'createIssue', schema, handler };
+}
+
+export const createIssueTool = createIssueWriter();
 
 /**
  * Tool to add issue to a sprint (milestone)

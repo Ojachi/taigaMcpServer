@@ -7,7 +7,10 @@
 import { authenticateTool } from './authTools.js';
 import { listProjectsTool, getProjectTool } from './projectTools.js';
 import { listUserStoriesTool, getUserStoryTool, createUserStoryTool, assignUserStoryToSprintTool, updateUserStoryStatusTool } from './userStoryTools.js';
-import { createTaskTool } from './taskTools.js';
+import {
+  createTaskTool, listTasksTool, getTaskTool, getTaskByRefTool,
+  listTaskStatusesTool, commentAndTransitionTaskTool
+} from './taskTools.js';
 import { listIssuesTool, getIssueTool, createIssueTool, addIssueToSprintTool, assignIssueTool, updateIssueStatusTool } from './issueTools.js';
 import { listSprintsTool, getSprintStatsTool, createSprintTool, getIssuesBySprintTool, getMilestoneTool } from './sprintTools.js';
 import { batchCreateIssuesTool, batchCreateUserStoriesTool, batchCreateTasksTool } from './batchTools.js';
@@ -16,6 +19,8 @@ import { addCommentTool, listCommentsTool, editCommentTool, deleteCommentTool } 
 import { uploadAttachmentTool, listAttachmentsTool, downloadAttachmentTool, deleteAttachmentTool } from './attachmentTools.js';
 import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool } from './epicTools.js';
 import { createWikiPageTool, listWikiPagesTool, getWikiPageTool, updateWikiPageTool, deleteWikiPageTool, watchWikiPageTool } from './wikiTools.js';
+import { updateTaskTool, deleteTaskTool, updateIssueTool, deleteIssueTool } from './recordTools.js';
+import { createTaskInSprintTool } from './sprintTaskTools.js';
 
 /**
  * Registry of all available MCP tools
@@ -44,7 +49,15 @@ export const toolRegistry = {
   
   // Task tools
   tasks: [
-    createTaskTool
+    createTaskTool,
+    listTasksTool,
+    getTaskTool,
+    getTaskByRefTool,
+    listTaskStatusesTool,
+    commentAndTransitionTaskTool,
+    updateTaskTool,
+    deleteTaskTool,
+    createTaskInSprintTool
   ],
   
   // Issue tools
@@ -54,7 +67,9 @@ export const toolRegistry = {
     createIssueTool,
     addIssueToSprintTool,
     assignIssueTool,
-    updateIssueStatusTool
+    updateIssueStatusTool,
+    updateIssueTool,
+    deleteIssueTool
   ],
   
   // Sprint (milestone) tools

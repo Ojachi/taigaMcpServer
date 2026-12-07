@@ -31,3 +31,13 @@ original mcpTAIGA project, including:
 - NPM Package Distribution
 
 We acknowledge and appreciate the foundational work of the original author.
+
+---
+
+FORK ATTRIBUTION NOTICE:
+Ojachi/taigaMcpServer (https://github.com/Ojachi/taigaMcpServer)
+is based on greddy7574/taigaMcpServer
+(https://github.com/greddy7574/taigaMcpServer).
+This fork adds pagination reliability and verified QA workflows for tasks,
+issues, and attachments. The upstream notices above are retained, and this
+fork is distributed under the same ISC License.
