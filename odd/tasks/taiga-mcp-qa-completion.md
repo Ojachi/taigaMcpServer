@@ -11,8 +11,8 @@ Branch: `fix/qa-mcp-reliability` · local only · verification: `node --test` wi
 ## Tasks
 
 - [x] T1 · S1 · inline · `ae42404` · `createTaskInSprint`; passed focused, suite and independent scratch checks.
-- [x] T2 · S1/S2 · Big Pickle read-only map, then inline · attachment removal passed independent verification for all three owner types.
-- [x] T3 · S1/S2 · offline checks and independent audit complete; scoped live verification remains separate.
+- [x] T2 · S1/S2 · `a37b687` · Big Pickle read-only map, then inline · attachment removal passed independent verification for all three owner types.
+- [x] T3 · S1/S2 · offline checks and independent audit through `a37b687`; scoped live verification remains separate.
 
 ## Log
 
@@ -27,3 +27,5 @@ L4 — Independent T1 audit confirmed 5/5 focused checks, stdio discovery, and 1
 L5 — T2 now identifies attachments by project, owner type, internal owner ID, attachment ID and exact approved name before a single DELETE; it verifies absence and reports uncertain outcomes without replay. GREEN: 43/43 offline, 11/11 existing unit, quick check with 56 tools, clean whitespace. The separate legacy `node test/attachmentTest.js` has the same one failure on baseline `ae42404` and candidate (`Should reject missing filePath`; 66 assertions pass in both). No live Taiga or media calls.
 
 L6 — Independent T2 audit passed the 11 selected attachment/stdio checks; the 7 unaffected download and stdio checks also passed on the baseline. Schema and fixture checks confirmed incomplete or mismatched identity cannot reach the DELETE. ID-only input is intentionally rejected and documented; note the breaking change before publication. No publication or rollout authorized. The next proof is an authorized disposable task test: sprint creation, update, attachment deletion, and final cleanup.
+
+L7 — Change commits `ae42404` and `a37b687` preserve independent rollback boundaries. Native review reported `immutable_review_transport_unsupported` with `not_started`. No native approval and no mode, connector, password, or remote state change. The authorized local keyring username update was verified separately.
