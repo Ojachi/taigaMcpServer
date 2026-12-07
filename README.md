@@ -428,6 +428,7 @@ The system supports two upload methods optimized for different use cases:
 | Tool | Description |
 |------|-------------|
 | `createTask` | Create tasks linked to user stories |
+| `createTaskInSprint` | Create and verify a standalone task in a specific open sprint |
 | `listTasks` | List tasks for a project, optionally filtered by an internal user story ID |
 | `getTask` | Read a task by internal ID |
 | `getTaskByRef` | Resolve a visible task reference in a specific project |
@@ -440,6 +441,12 @@ Use `getTaskByRef` for a board reference such as `#17`. Pass the returned
 internal `id`, not `17`, to comments or attachment tools. `getIssue` also
 displays the issue's internal ID. Attachment lists accept an optional project
 identifier and report failure if they cannot retrieve all pages.
+
+For a standalone task, use `createTaskInSprint` with the project,
+`milestoneId` and `expectedMilestoneName` from `listMilestones`. It rejects a
+closed or mismatched sprint and verifies the newly saved task. The existing
+`createTask` still requires a user story. On unconfirmed creation, check
+Taiga before retrying instead of creating a duplicate.
 
 For a task transition, use the task's internal ID and version returned by
 `getTaskByRef`, plus the project's destination status ID from `listTaskStatuses`.

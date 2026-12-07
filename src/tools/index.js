@@ -20,6 +20,7 @@ import { uploadAttachmentTool, listAttachmentsTool, downloadAttachmentTool, dele
 import { createEpicTool, listEpicsTool, getEpicTool, updateEpicTool, linkStoryToEpicTool, unlinkStoryFromEpicTool } from './epicTools.js';
 import { createWikiPageTool, listWikiPagesTool, getWikiPageTool, updateWikiPageTool, deleteWikiPageTool, watchWikiPageTool } from './wikiTools.js';
 import { updateTaskTool, deleteTaskTool, updateIssueTool, deleteIssueTool } from './recordTools.js';
+import { createTaskInSprintTool } from './sprintTaskTools.js';
 
 /**
  * Registry of all available MCP tools
@@ -55,7 +56,8 @@ export const toolRegistry = {
     listTaskStatusesTool,
     commentAndTransitionTaskTool,
     updateTaskTool,
-    deleteTaskTool
+    deleteTaskTool,
+    createTaskInSprintTool
   ],
   
   // Issue tools
